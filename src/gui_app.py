@@ -353,12 +353,12 @@ class HARMainWindow(QMainWindow):
 
         # Grafica de las senales cargadas en Modo A
         plots_a = QHBoxLayout()
-        self.plot_a_acc = pg.PlotWidget(title="Senal cargada - Acelerometro ay [g]")
+        self.plot_a_acc = pg.PlotWidget(title="Señal cargada - Acelerometro ay [g]")
         self.plot_a_acc.setMinimumHeight(175)
         self.plot_a_acc.showGrid(x=True, y=True, alpha=0.25)
         self.curve_a_acc = self.plot_a_acc.plot(pen=pg.mkPen("#60a5fa", width=2))
 
-        self.plot_a_gyr = pg.PlotWidget(title="Senal cargada - Giroscopio gx [°/s]")
+        self.plot_a_gyr = pg.PlotWidget(title="Señal cargada - Giroscopio gx [°/s]")
         self.plot_a_gyr.setMinimumHeight(175)
         self.plot_a_gyr.showGrid(x=True, y=True, alpha=0.25)
         self.curve_a_gyr = self.plot_a_gyr.plot(pen=pg.mkPen("#fb923c", width=2))
