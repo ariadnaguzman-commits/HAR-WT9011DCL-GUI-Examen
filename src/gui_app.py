@@ -84,6 +84,11 @@ except ImportError:
 pg.setConfigOption("background", "#12151c")
 pg.setConfigOption("foreground", "#e6edf3")
 
+PANEL_OSCURO_STYLE = (
+    "padding: 8px; background-color: #161b22; color: #e6edf3; "
+    "border: 1px solid #30363d; border-radius: 5px;"
+)
+
 
 class HARMainWindow(QMainWindow):
     def __init__(self) -> None:
@@ -124,6 +129,7 @@ class HARMainWindow(QMainWindow):
         self._cargar_modelo()
         self._construir_ui()
         self._inicializar_archivo_simulacion()
+        self._actualizar_estado_fuente_ui()
 
         # Timer de refresco gráfico a ~25 Hz para no saturar la UI
         self.plot_timer = QTimer(self)
@@ -151,6 +157,22 @@ class HARMainWindow(QMainWindow):
             return
         self.ruta_sim_csv = Path(archivo)
         self.lbl_sim_archivo.setText(f"CSV sim: {self.ruta_sim_csv.name}")
+
+    def _actualizar_estado_fuente_ui(self) -> None:
+        sim_activa = self.chk_simular_ble.isChecked()
+        self.lbl_sim_archivo.setEnabled(sim_activa)
+        self.btn_elegir_sim.setEnabled(sim_activa)
+        self.btn_escanear_ble.setEnabled(not sim_activa)
+        self.cmb_dispositivos_ble.setEnabled(not sim_activa)
+        self.txt_mac_ble.setEnabled(not sim_activa)
+
+        if not self.is_connected and self.active_ble_mode is None:
+            if sim_activa:
+                self.lbl_ble_estado.setText("Fuente: SIMULACIÓN (sin sensor físico)")
+                self.lbl_ble_estado.setStyleSheet("color: #79c0ff; font-weight: bold;")
+            else:
+                self.lbl_ble_estado.setText("BLE: Desconectado")
+                self.lbl_ble_estado.setStyleSheet("color: #f85149; font-weight: bold;")
 
     def _cargar_modelo(self) -> None:
         if not MODEL_PATH.exists():
@@ -187,9 +209,10 @@ class HARMainWindow(QMainWindow):
         if faltantes:
             raise ValueError(f"Faltan características requeridas para inferencia: {faltantes}")
 
-        X = df_vent[self.selected_features].to_numpy(dtype=np.float64)
+        X_df = df_vent[self.selected_features]
+        X = X_df.to_numpy(dtype=np.float64)
         if self.scaler is not None:
-            X = self.scaler.transform(X)
+            X = self.scaler.transform(X_df)
 
         preds = self.model.predict(X)
         probs = self.model.predict_proba(X) if hasattr(self.model, "predict_proba") else None
@@ -201,10 +224,11 @@ class HARMainWindow(QMainWindow):
 
         feats_48 = extraer_caracteristicas_ventana(ventana_6ejes)
         serie_48 = pd.Series(feats_48, index=FEATURE_NAMES)
-        X_vec = serie_48[self.selected_features].to_numpy(dtype=np.float64).reshape(1, -1)
+        X_df = pd.DataFrame([serie_48[self.selected_features].to_numpy(dtype=np.float64)], columns=self.selected_features)
+        X_vec = X_df.to_numpy(dtype=np.float64)
 
         if self.scaler is not None:
-            X_vec = self.scaler.transform(X_vec)
+            X_vec = self.scaler.transform(X_df)
 
         pred = str(self.model.predict(X_vec)[0])
         if hasattr(self.model, "predict_proba"):
@@ -274,11 +298,11 @@ class HARMainWindow(QMainWindow):
         controles.addWidget(self.btn_procesar_a)
         layout.addLayout(controles)
 
-        self.lbl_metricas_a = QLabel("Métricas: carga un archivo y ejecuta la inferencia.")
+        self.lbl_metricas_a = QLabel("<span style='color:#e6edf3;'>Métricas: carga un archivo y ejecuta la inferencia.</span>")
         self.lbl_metricas_a.setWordWrap(True)
-        self.lbl_metricas_a.setMinimumHeight(44)
+        self.lbl_metricas_a.setMinimumHeight(52)
         self.lbl_metricas_a.setFrameShape(QFrame.Shape.StyledPanel)
-        self.lbl_metricas_a.setStyleSheet("padding: 8px; background-color: #161b22; border-radius: 4px;")
+        self.lbl_metricas_a.setStyleSheet(PANEL_OSCURO_STYLE)
         layout.addWidget(self.lbl_metricas_a)
 
         self.tabla_a = QTableWidget()
@@ -322,7 +346,9 @@ class HARMainWindow(QMainWindow):
                 conf = np.max(probs, axis=1)
                 df_mostrar.insert(3, "confianza", np.round(conf, 4))
 
-            self._poblar_tabla(self.tabla_a, df_mostrar)
+            max_filas = 200
+            self._poblar_tabla(self.tabla_a, df_mostrar, max_filas=max_filas)
+            nota_tabla = f" <i>(mostrando primeras {max_filas} filas en tabla)</i>" if len(df_vent) > max_filas else ""
 
             if "movimiento" in df_vent.columns:
                 y_true = df_vent["movimiento"].astype(str).to_numpy()
@@ -333,14 +359,20 @@ class HARMainWindow(QMainWindow):
                     f"{cls}: {cm[i].tolist()}" for i, cls in enumerate(self.classes)
                 )
                 self.lbl_metricas_a.setText(
+                    f"<span style='color:#e6edf3;'>"
                     f"<b>Ventanas:</b> {len(df_vent)} | <b>Accuracy:</b> {acc:.2%} | "
-                    f"<b>F1-macro:</b> {f1_m:.4f}<br><small>Matriz (filas=real, cols=pred) [{self.classes}]: {cm_str}</small>"
+                    f"<b>F1-macro:</b> {f1_m:.4f}{nota_tabla}<br>"
+                    f"<span style='color:#c9d1d9; font-size:11px;'>"
+                    f"Matriz (filas=real, cols=pred) {self.classes}: {cm_str}"
+                    f"</span></span>"
                 )
             else:
                 conteo = pd.Series(preds).value_counts().to_dict()
                 self.lbl_metricas_a.setText(
-                    f"<b>Ventanas procesadas:</b> {len(df_vent)} (sin columna 'movimiento' para métricas) | "
-                    f"<b>Conteo predicciones:</b> {conteo}"
+                    f"<span style='color:#e6edf3;'>"
+                    f"<b>Ventanas procesadas:</b> {len(df_vent)} "
+                    f"(sin columna 'movimiento' para métricas) | <b>Conteo predicciones:</b> {conteo}{nota_tabla}"
+                    f"</span>"
                 )
         except Exception as exc:
             QMessageBox.critical(self, "Error en Modo A", f"No se pudo procesar el archivo:\n{exc}")
@@ -352,7 +384,7 @@ class HARMainWindow(QMainWindow):
         layout = QVBoxLayout(self.tab_b)
 
         # Panel de conexión BLE y simulación
-        ble_box = QGroupBox("Conexión BLE — WitMotion WT9011DCL (o Simulación)")
+        ble_box = QGroupBox("Conexión BLE — WitMotion WT9011DCL (o Simulación por disponibilidad de sensor)")
         ble_vlayout = QVBoxLayout(ble_box)
 
         fila_ble = QHBoxLayout()
@@ -382,10 +414,13 @@ class HARMainWindow(QMainWindow):
         self.chk_simular_ble.setChecked(True)
         self.lbl_sim_archivo = QLabel("CSV sim: cargando...")
         self.btn_elegir_sim = QPushButton("Elegir CSV simulación...")
+        self.chk_descartar_b = QCheckBox(f"Descartar inicio ({DISCARD_INITIAL_SAMPLES} muestras)")
+        self.chk_descartar_b.setChecked(False)
 
         fila_sim.addWidget(self.chk_simular_ble)
         fila_sim.addWidget(self.lbl_sim_archivo, stretch=1)
         fila_sim.addWidget(self.btn_elegir_sim)
+        fila_sim.addWidget(self.chk_descartar_b)
         ble_vlayout.addLayout(fila_sim)
 
         layout.addWidget(ble_box)
@@ -404,15 +439,16 @@ class HARMainWindow(QMainWindow):
         plots_layout.addWidget(self.plot_b_gyr)
         layout.addLayout(plots_layout, stretch=1)
 
-        self.lbl_resumen_b = QLabel("Muestras capturadas en sesión: 0 | Archivo guardado: —")
+        self.lbl_resumen_b = QLabel("<span style='color:#e6edf3;'>Muestras capturadas en sesión: 0 | Archivo guardado: —</span>")
         self.lbl_resumen_b.setWordWrap(True)
         self.lbl_resumen_b.setFrameShape(QFrame.Shape.StyledPanel)
-        self.lbl_resumen_b.setStyleSheet("padding: 8px; background-color: #161b22; border-radius: 4px;")
+        self.lbl_resumen_b.setStyleSheet(PANEL_OSCURO_STYLE)
         layout.addWidget(self.lbl_resumen_b)
 
         self.tabla_b = QTableWidget()
         layout.addWidget(self.tabla_b, stretch=1)
 
+        self.chk_simular_ble.stateChanged.connect(self._actualizar_estado_fuente_ui)
         self.btn_escanear_ble.clicked.connect(self._escanear_ble)
         self.cmb_dispositivos_ble.currentIndexChanged.connect(self._sincronizar_mac_combo)
         self.btn_elegir_sim.clicked.connect(self._seleccionar_archivo_simulacion)
@@ -434,8 +470,11 @@ class HARMainWindow(QMainWindow):
         self.scanner_worker = BLEScannerWorker(timeout=4.0, parent=self)
         self.scanner_worker.devices_found.connect(self._on_devices_found)
         self.scanner_worker.scan_error.connect(self._on_scan_error)
-        self.scanner_worker.finished.connect(lambda: self.btn_escanear_ble.setEnabled(True))
+        self.scanner_worker.finished.connect(self._on_scan_finished)
         self.scanner_worker.start()
+
+    def _on_scan_finished(self) -> None:
+        self.btn_escanear_ble.setEnabled(not self.chk_simular_ble.isChecked())
 
     def _on_devices_found(self, devices: list[tuple[str, str]]) -> None:
         self.cmb_dispositivos_ble.clear()
@@ -503,6 +542,8 @@ class HARMainWindow(QMainWindow):
         self.modo_b_plot_t.clear()
         self.modo_b_plot_ax.clear()
         self.modo_b_plot_gx.clear()
+        self.curve_b_acc.setData([], [])
+        self.curve_b_gyr.setData([], [])
         self.tabla_b.setRowCount(0)
         self.tabla_b.setColumnCount(0)
 
@@ -510,12 +551,13 @@ class HARMainWindow(QMainWindow):
             self.btn_iniciar_b.setEnabled(False)
             self.btn_detener_b.setEnabled(True)
             self.btn_iniciar_c.setEnabled(False)
+            self.chk_simular_ble.setEnabled(False)
 
     def _on_ble_status_changed(self, mensaje: str, conectado: bool) -> None:
         self.is_connected = conectado
-        prefijo = "SIM" if self.chk_simular_ble.isChecked() else "BLE"
-        self.lbl_ble_estado.setText(f"{prefijo}: {mensaje}")
-        color = "#3fb950" if conectado else ("#d29922" if "Conectando" in mensaje else "#f85149")
+        prefijo = "SIMULACIÓN" if self.chk_simular_ble.isChecked() else "BLE"
+        self.lbl_ble_estado.setText(f"[{prefijo}] {mensaje}")
+        color = "#3fb950" if conectado else ("#d29922" if "Conectando" in mensaje else "#79c0ff")
         self.lbl_ble_estado.setStyleSheet(f"color: {color}; font-weight: bold;")
 
     def _on_sample_received(self, muestra: tuple) -> None:
@@ -528,8 +570,11 @@ class HARMainWindow(QMainWindow):
             self.modo_b_plot_ax.append(ay)
             self.modo_b_plot_gx.append(gx)
             if len(self.modo_b_samples) % 10 == 0:
+                fuente = "[SIMULACIÓN]" if self.chk_simular_ble.isChecked() else "[BLE]"
                 self.lbl_resumen_b.setText(
-                    f"Capturando en vivo... Muestras: {len(self.modo_b_samples)} | t = {t_rel:.2f} s"
+                    f"<span style='color:#e6edf3;'>"
+                    f"{fuente} Capturando en vivo... Muestras: <b>{len(self.modo_b_samples)}</b> | t = {t_rel:.2f} s"
+                    f"</span>"
                 )
 
         elif self.active_ble_mode == "C":
@@ -569,18 +614,22 @@ class HARMainWindow(QMainWindow):
         self.btn_detener_b.setEnabled(False)
         self.btn_iniciar_c.setEnabled(True)
         self.btn_detener_c.setEnabled(False)
+        self.chk_simular_ble.setEnabled(True)
+        self._actualizar_estado_fuente_ui()
 
         if modo_terminado == "B":
             self._finalizar_y_procesar_modo_b()
 
     def _finalizar_y_procesar_modo_b(self) -> None:
         if not self.modo_b_samples:
-            self.lbl_resumen_b.setText("Sesión finalizada sin muestras capturadas.")
+            self.lbl_resumen_b.setText("<span style='color:#e6edf3;'>Sesión finalizada sin muestras capturadas.</span>")
             return
 
         DATA_RAW_DIR.mkdir(parents=True, exist_ok=True)
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        prefijo_archivo = "sim_sesion" if self.chk_simular_ble.isChecked() else "ble_sesion"
+        es_sim = self.chk_simular_ble.isChecked()
+        prefijo_archivo = "sim_sesion" if es_sim else "ble_sesion"
+        etiqueta_fuente = "[SIMULACIÓN]" if es_sim else "[BLE]"
         ruta_csv = DATA_RAW_DIR / f"{prefijo_archivo}_{timestamp}.csv"
 
         with ruta_csv.open("w", newline="", encoding="utf-8") as f:
@@ -590,7 +639,13 @@ class HARMainWindow(QMainWindow):
 
         try:
             df_raw = cargar_archivo(ruta_csv)
-            df_vent = procesar_dataframe(df_raw, window_size=self.win_size, step_size=self.step_size)
+            discard = DISCARD_INITIAL_SAMPLES if self.chk_descartar_b.isChecked() else 0
+            df_vent = procesar_dataframe(
+                df_raw,
+                window_size=self.win_size,
+                step_size=self.step_size,
+                discard_initial=discard,
+            )
             preds, probs = self._predecir_dataframe_ventanas(df_vent)
 
             df_mostrar = df_vent.copy()
@@ -598,16 +653,24 @@ class HARMainWindow(QMainWindow):
             if probs is not None:
                 df_mostrar.insert(3, "confianza", np.round(np.max(probs, axis=1), 4))
 
-            self._poblar_tabla(self.tabla_b, df_mostrar)
+            max_filas = 200
+            self._poblar_tabla(self.tabla_b, df_mostrar, max_filas=max_filas)
+            nota_tabla = f" <i>(primeras {max_filas} en tabla)</i>" if len(df_vent) > max_filas else ""
+
             conteo = pd.Series(preds).value_counts().to_dict()
             self.lbl_resumen_b.setText(
-                f"Muestras: {len(self.modo_b_samples)} | Guardado en: <b>{ruta_csv.name}</b> | "
-                f"Ventanas: {len(df_vent)} | Predicciones: {conteo}"
+                f"<span style='color:#e6edf3;'>"
+                f"<b>{etiqueta_fuente}</b> Muestras: <b>{len(self.modo_b_samples)}</b> | "
+                f"Guardado: <b>{ruta_csv.name}</b> | Ventanas: <b>{len(df_vent)}</b> | "
+                f"Predicciones: <b>{conteo}</b>{nota_tabla}"
+                f"</span>"
             )
         except Exception as exc:
             self.lbl_resumen_b.setText(
-                f"Guardado en: <b>{ruta_csv.name}</b> ({len(self.modo_b_samples)} muestras) | "
-                f"Aviso al procesar lote: {exc}"
+                f"<span style='color:#e6edf3;'>"
+                f"<b>{etiqueta_fuente}</b> Guardado en: <b>{ruta_csv.name}</b> "
+                f"({len(self.modo_b_samples)} muestras) | Aviso al procesar lote: {exc}"
+                f"</span>"
             )
 
     # =========================================================================
@@ -634,20 +697,32 @@ class HARMainWindow(QMainWindow):
 
         # Panel destacado de actividad predicha y confianza
         card = QFrame()
-        card.setStyleSheet("background-color: #161b22; border: 1px solid #30363d; border-radius: 6px; padding: 10px;")
+        card.setStyleSheet(
+            "QFrame { background-color: #161b22; color: #e6edf3; "
+            "border: 1px solid #30363d; border-radius: 6px; padding: 10px; }"
+        )
         card_layout = QGridLayout(card)
+        card_layout.setVerticalSpacing(8)
 
         self.lbl_clase_c = QLabel("ACTIVIDAD: —")
-        self.lbl_clase_c.setStyleSheet("font-size: 24px; font-weight: bold; color: #58a6ff;")
+        self.lbl_clase_c.setStyleSheet("font-size: 24px; font-weight: bold; color: #58a6ff; border: none; padding: 0px;")
 
         self.lbl_confianza_c = QLabel("Confianza: 0.0%")
-        self.lbl_confianza_c.setStyleSheet("font-size: 16px; font-weight: bold;")
+        self.lbl_confianza_c.setStyleSheet("font-size: 16px; font-weight: bold; color: #e6edf3; border: none; padding: 0px;")
 
         self.barra_conf_c = QProgressBar()
         self.barra_conf_c.setRange(0, 100)
         self.barra_conf_c.setValue(0)
+        self.barra_conf_c.setMinimumHeight(24)
+        self.barra_conf_c.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.barra_conf_c.setStyleSheet(
+            "QProgressBar { background-color: #0d1117; color: #e6edf3; "
+            "border: 1px solid #30363d; border-radius: 5px; text-align: center; font-weight: bold; }"
+            "QProgressBar::chunk { background-color: #2f81f7; border-radius: 4px; }"
+        )
 
         self.lbl_probs_c = QLabel("Probabilidades por clase: —")
+        self.lbl_probs_c.setStyleSheet("color: #c9d1d9; font-size: 13px; border: none; padding: 0px;")
 
         card_layout.addWidget(self.lbl_clase_c, 0, 0)
         card_layout.addWidget(self.lbl_confianza_c, 0, 1, alignment=Qt.AlignmentFlag.AlignRight)
@@ -679,14 +754,18 @@ class HARMainWindow(QMainWindow):
         self.modo_c_plot_t.clear()
         self.modo_c_plot_acc.clear()
         self.modo_c_plot_giro.clear()
+        self.curve_c_acc.setData([], [])
+        self.curve_c_gyr.setData([], [])
         self.lbl_clase_c.setText(f"ACTIVIDAD: Esperando {self.win_size} muestras...")
         self.lbl_confianza_c.setText("Confianza: 0.0%")
         self.barra_conf_c.setValue(0)
+        self.lbl_probs_c.setText("Probabilidades por clase: —")
 
         if self._iniciar_stream_ble("C"):
             self.btn_iniciar_c.setEnabled(False)
             self.btn_detener_c.setEnabled(True)
             self.btn_iniciar_b.setEnabled(False)
+            self.chk_simular_ble.setEnabled(False)
 
     def _evaluar_ventana_modo_c(self, ventana_6ejes: np.ndarray) -> None:
         try:
