@@ -184,8 +184,11 @@ Para terminar, haz clic en **Detener tiempo real**.
 
 ## 5. Capturas de pantalla
 
-Las capturas de los tres modos de operación están guardadas en `docs/`:
+### Modo A — Procesamiento por lotes
+![Modo A](docs/modo_a.png)
 
-- ![Modo A](docs/modo_a.png) Procesamiento por lotes.
-- ![Modo B](docs/modo_b.png) Adquisición en vivo y procesamiento por lotes.
-- ![Modo C](docs/modo_c.png) Clasificación en tiempo real.
+### Modo B — Adquisición en vivo y procesamiento por lotes
+![Modo B](docs/modo_b.png)
+
+### Modo C — Clasificación en tiempo real
+![Modo C](docs/modo_c.png)
