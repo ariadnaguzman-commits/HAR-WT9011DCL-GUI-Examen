@@ -1,10 +1,10 @@
 # Examen parcial II: interfaz gráfica para adquisición y clasificación de AVD con sensor inercial WT9011DCL
 
-Aplicación de escritorio desarrollada en Python con PyQt6 y pyqtgraph para adquisición, visualización en tiempo real, procesamiento por lotes y clasificación automática de actividades locomotoras humanas (HAR): caminar, brincar y subir escaleras. Utiliza señales inerciales de seis ejes del sensor WitMotion WT9011DCL a una frecuencia de muestreo de 50 Hz.
+Aplicación de escritorio desarrollada en Python con PyQt6 y pyqtgraph para la adquisición, visualización en tiempo real, procesamiento por lotes y clasificación automática de actividades locomotoras humanas (HAR): caminar, brincar y subir escaleras. Utiliza señales inerciales de seis ejes del sensor WitMotion WT9011DCL, con una frecuencia de muestreo de 50 Hz.
 
 Integra el pipeline de procesamiento y clasificación del proyecto integrativo, además de un modo de simulación para realizar pruebas sin conectar el sensor físico.
 
-> **Nota sobre el sensor y la simulación:** el sistema conserva la comunicación Bluetooth Low Energy (BLE) con el sensor WitMotion WT9011DCL mediante `BLEScannerWorker` y `BLEStreamWorker` en `src/sensor_ble.py`. También incluye `SimStreamWorker` en `src/sim_sensor.py`, que reproduce señales de prueba a 50 Hz desde archivos CSV para probar la captura, el guardado de sesiones y el procesamiento sin disponer del sensor físico.
+> **Nota sobre el sensor y la simulación:** el sistema conserva la comunicación Bluetooth Low Energy (BLE) con el sensor WitMotion WT9011DCL mediante `BLEScannerWorker` y `BLEStreamWorker`, implementados en `src/sensor_ble.py`. También incluye `SimStreamWorker` en `src/sim_sensor.py`, que reproduce señales de prueba a 50 Hz desde archivos CSV para probar la captura, el guardado de sesiones y el procesamiento sin disponer del sensor físico.
 
 ## 1. Estructura del repositorio
 
@@ -36,7 +36,7 @@ HAR-WT9011DCL-GUI-Examen/
 - **`src/sensor_ble.py`:** decodifica las tramas del sensor WT9011DCL e implementa `BLEScannerWorker` y `BLEStreamWorker` con `QThread` y `pyqtSignal` de PyQt6.
 - **`src/sim_sensor.py`:** implementa `SimStreamWorker` y `resolver_archivo_simulacion` para emitir muestras a 50 Hz desde archivos CSV cuando no hay un sensor físico.
 - **`src/train_evaluate.py`:** entrena y evalúa los modelos de clasificación y exporta el pipeline en `models/har_pipeline.joblib`, junto con el escalador, las características seleccionadas y las clases.
-- **`src/gui_app.py`:** implementa la ventana principal `HARMainWindow` con PyQt6 y pyqtgraph, incluyendo los tres modos de operación, paneles de métricas y estado, tablas de resultados y gráficas en tiempo real.
+- **`src/gui_app.py`:** implementa la ventana principal `HARMainWindow` con PyQt6 y pyqtgraph. Incluye los tres modos de operación, con un flujo de izquierda a derecha, tablas separadas, paneles de métricas y gráficas.
 - **`src/acquisition.py`:** realiza adquisiciones experimentales desde la consola con Bleak y asyncio, utilizando el sensor físico.
 
 ## 2. Metodología y procesamiento de señales
@@ -60,7 +60,7 @@ Los parámetros de segmentación son:
 
 | Parámetro | Valor |
 |---|---:|
-| Frecuencia de muestreo (`FS`) | 50 Hz |
+| Frecuencia de muestreo (FS) | 50 Hz |
 | Duración de cada ventana | 2 s |
 | Muestras por ventana (`WINDOW_SIZE`) | 100 |
 | Traslape entre ventanas | 50 % |
@@ -74,9 +74,9 @@ Cada ventana de 100 muestras se convierte en un vector de 48 características es
 
 El pipeline guardado en `models/har_pipeline.joblib` aplica la selección de características y el escalado correspondientes para clasificar entre tres actividades locomotoras:
 
-- `caminar`
-- `brincar`
-- `subir_escaleras`
+- Caminar.
+- Brincar.
+- Subir escaleras.
 
 También calcula la confianza de cada predicción y muestra los resultados por ventana o en tiempo real, según el modo activo.
 
@@ -142,7 +142,7 @@ python -m src.gui_app
 
 ### Modo A. Procesamiento de archivos
 
-Permite cargar archivos `.csv` o `.mat` desde el disco para realizar la clasificación por lotes.
+Permite cargar archivos `.csv` o `.mat` desde el disco para visualizar las señales y realizar la clasificación por lotes.
 
 1. Abre la pestaña **Modo A: Lote (.csv / .mat)**.
 2. Haz clic en **Seleccionar archivo (.csv / .mat)** y elige un archivo de `data/test_samples/`. Por ejemplo:
@@ -151,7 +151,7 @@ Permite cargar archivos `.csv` o `.mat` desde el disco para realizar la clasific
 3. Marca o desmarca **Descartar inicio (50 muestras)** según el archivo.
 4. Haz clic en **Ejecutar inferencia**.
 
-La aplicación muestra una tabla con las ventanas, las etiquetas predichas, la confianza y las características extraídas. Si el archivo incluye etiquetas reales, también muestra las métricas Accuracy, F1-macro y la matriz de confusión.
+La aplicación grafica las señales cargadas (`ay` y `gx`). Del lado izquierdo muestra la tabla de variables y características por ventana; del lado derecho presenta el panel de métricas (número de ventanas, Accuracy, F1-macro y matriz de confusión, cuando hay etiquetas reales), junto con la tabla de predicciones y confianza.
 
 ### Modo B. Adquisición y procesamiento por lotes
 
@@ -164,17 +164,21 @@ Permite adquirir señales en vivo, guardarlas y procesarlas con el mismo pipelin
 3. Haz clic en **Iniciar captura (Modo B)** para visualizar las gráficas en vivo del acelerómetro (`ay`, en \(g\)) y del giroscopio (`gx`, en °/s).
 4. Haz clic en **Detener y procesar**.
 
-La sesión se guarda en `data/raw/` y el bloque capturado se procesa con el pipeline del Modo A. Al finalizar, se muestra el resumen de la sesión y la tabla de resultados por ventana.
+La sesión se guarda en `data/raw/` y el bloque capturado se procesa con el pipeline del Modo A. Al finalizar, se muestra del lado izquierdo la tabla de variables por ventana y, del lado derecho, el resumen de la sesión junto con la tabla de predicciones y confianza.
 
 ### Modo C. Clasificación continua en tiempo real
 
 Permite realizar clasificaciones de forma continua mediante ventanas deslizantes.
 
 1. Abre la pestaña **Modo C: Tiempo Real (Ventanas)**.
-2. Ajusta **Confianza mínima visual** si lo necesitas.
+2. Configura **Simular sensor (sin BLE)** o revisa/escanea la MAC y ajusta **Confianza mínima visual** si lo necesitas.
 3. Haz clic en **Iniciar tiempo real (Modo C)**.
-
-La aplicación muestra la actividad predicha, el nivel de confianza en porcentaje, una barra de confianza, las probabilidades por clase y las gráficas en vivo de magnitud de aceleración (\(|acc|\)) y velocidad angular (\(|giro|\)).
+4. La aplicación muestra:
+   - La actividad predicha.
+   - El nivel de confianza en porcentaje.
+   - Una barra de confianza.
+   - Las probabilidades por clase.
+   - Las gráficas en vivo de magnitud de aceleración (\(|acc|\)) y velocidad angular (\(|giro|\)).
 
 Para terminar, haz clic en **Detener tiempo real**.
 
